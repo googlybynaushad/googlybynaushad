@@ -65,6 +65,44 @@ button{border:0;background:var(--orange);color:white;border-radius:7px;padding:9
   </div></div></section>
  </div>
 </main>
-<footer><strong>Googly by Naushad</strong><p>क्रिकेट की हर खबर, हर मैदान से।</p><span>© 2026 Googly by Naushad · शुरुआती वेबसाइट प्रोटोटाइप</span></footer>
+<footer><strong>Googly by Naushad</strong><p>क्रिकेट की हर खबर, हर मैदान से।</p><span>© 2026 Googly by Naushad · शुरुआती वेबसाइट प्रोटोटाइप</span><section id="login-section" style="padding:25px;background:#fff;color:#172033;border-radius:12px;margin:20px;">
+  <h2>पत्रकार / एडमिन लॉगिन</h2>
+  <p>खबर भेजने और प्रबंधन के लिए लॉगिन करें।</p>
+
+  <input id="login-email" type="email" placeholder="ईमेल एड्रेस" style="width:100%;padding:12px;margin:8px 0;">
+  <input id="login-password" type="password" placeholder="पासवर्ड" style="width:100%;padding:12px;margin:8px 0;">
+
+  <button onclick="loginUser()" style="padding:12px 20px;background:#ff6b35;color:white;border:0;border-radius:6px;">
+    लॉगिन करें
+  </button>
+  <p id="login-message"></p>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient(
+  'https://zhejxmejlsigjlfzcwml.supabase.co',
+  'sb_publishable_tYSnlW73VHT2H78xIbLV3Q_XhxuZCJq'
+);
+
+async function loginUser() {
+  const email = document.getElementById('login-email').value;
+  const password = document.getElementById('login-password').value;
+  const msg = document.getElementById('login-message');
+
+  msg.textContent = 'लॉगिन हो रहा है...';
+
+  const {data, error} = await db.auth.signInWithPassword({
+    email, password
+  });
+
+  if (error) {
+    msg.textContent = 'लॉगिन असफल: ' + error.message;
+    return;
+  }
+
+  msg.textContent = 'लॉगिन सफल! आपकी पहचान जांची जा रही है।';
+}
+</script></footer>
 </body>
 </html>
