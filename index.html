@@ -102,7 +102,198 @@ async function loginUser() {
   }
 
   msg.textContent = 'लॉगिन सफल! आपकी पहचान जांची जा रही है।';
-}
+}// Verify Admin account
+  const { data: profile, error: profileError } = await db
+    .from('profiles')
+    .select('role')
+    .eq('id', data.user.id)
+    .single();
+
+  if (profileError || String(profile.role).toLowerCase() !== 'admin') {
+    msg.textContent = 'आपको Admin की अनुमति नहीं है।';
+    await db.auth.signOut();
+    return;
+  }
+
+  // Hide login after successful Admin verification
+  document.getElementById('login-section').style.display = 'none';
+
+  // Create Admin Dashboard
+  const dashboard = document.createElement('section');
+  dashboard.id = 'admin-dashboard';
+  dashboard.style.cssText =
+    'background:#f4f6fa;color:#172033;padding:20px;border-radius:12px;margin:20px;';
+
+  dashboard.innerHTML = `
+    <h2>🏏 Googly by Naushad</h2>
+    <h3>Admin Dashboard</h3>
+
+    <div id="admin-stats">खबरों का विवरण लोड हो रहा है...</div>
+
+    <hr>
+
+    <h3>नई खबर जोड़ें</h3>
+
+    <form id="news-form">
+      <input id="news-title" placeholder="खबर का शीर्षक"
+        required style="width:100%;padding:12px;margin:8px 0">
+
+      <input id="news-category" placeholder="श्रेणी: क्रिकेट / झारखंड"
+        required style="width:100%;padding:12px;margin:8px 0">
+
+      <input id="news-image" placeholder="फोटो का URL"
+        style="width:100%;padding:12px;margin:8px 0">
+
+      <textarea id="news-summary" placeholder="खबर का सारांश"
+        required style="width:100%;padding:12px;margin:8px 0"></textarea>
+
+      <textarea id="news-content" placeholder="पूरी खबर लिखें"
+        required style="width:100%;padding:12px;margin:8px 0;min-height:150px"></textarea>
+
+      <select id="news-status" style="width:100%;padding:12px;margin:8px 0">
+        <option value="pending">Pending</option>
+        <option value="published">Publish करें</option>
+      </select>
+
+      <button type="submit"
+        style="background:#ff6b35;color:white;padding:14px;border:0;border-radius:7px;width:100%">
+        खबर सेव करें
+      </button>
+    </form>
+
+    <p id="news-message"></p>
+    <hr>
+
+    <h3>सभी खबरें</h3>
+    <div id="admin-news-list">लोड हो रहा है...</div>
+
+    <button id="admin-logout"
+      style="background:#172033;color:white;padding:12px;margin-top:20px">
+      Admin Logout
+    </button>
+  `;
+
+  document.getElementById('login-section')
+    .insertAdjacentElement('afterend', dashboard);
+
+  // Escape text before displaying database content
+  function safeText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;',
+      '"': '&quot;', "'": '&#39;'
+    })[c]);
+  }
+
+  // Load dashboard statistics and news
+  async function loadAdminNews() {
+    const { data: articles, error: newsError } = await db
+      .from('articles')
+      .select('id,title,status,created_at')
+      .order('created_at', { ascending: false });
+
+    if (newsError) {
+      document.getElementById('admin-news-list').textContent =
+        newsError.message;
+      return;
+    }
+
+    const total = articles.length;
+    const published = articles.filter(a => a.status === 'published').length;
+    const pending = articles.filter(a => a.status === 'pending').length;
+
+    document.getElementById('admin-stats').innerHTML = `
+      <p>कुल खबरें: <b>${total}</b></p>
+      <p>Published: <b>${published}</b></p>
+      <p>Pending: <b>${pending}</b></p>
+    `;
+
+    document.getElementById('admin-news-list').innerHTML =
+      articles.length ? articles.map(a => `
+        <div style="background:white;padding:12px;margin:10px 0;border-radius:8px">
+          <b>${safeText(a.title)}</b>
+          <p>स्थिति: ${safeText(a.status)}</p>
+          ${a.status !== 'published' ? `
+            <button onclick="publishNews('${a.id}')">Publish</button>
+          ` : ''}
+          <button onclick="deleteNews('${a.id}')">Delete</button>
+        </div>
+      `).join('') : 'अभी कोई खबर नहीं है।';
+  }
+
+  // Add new news
+  document.getElementById('news-form').addEventListener('submit',
+    async function(e) {
+      e.preventDefault();
+
+      const title = document.getElementById('news-title').value.trim();
+      const summary = document.getElementById('news-summary').value.trim();
+      const content = document.getElementById('news-content').value.trim();
+      const category = document.getElementById('news-category').value.trim();
+      const image_url = document.getElementById('news-image').value.trim();
+      const status = document.getElementById('news-status').value;
+
+      const slug = title.toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') + '-' + Date.now();
+
+      const { error: insertError } = await db.from('articles').insert({
+        author_id: data.user.id,
+        title, slug, summary, content, category, image_url,
+        status,
+        published_at: status === 'published' ? new Date().toISOString() : null
+      });
+
+      const result = document.getElementById('news-message');
+
+      if (insertError) {
+        result.textContent = 'खबर सेव नहीं हुई: ' + insertError.message;
+        return;
+      }
+
+      result.textContent = 'खबर सफलतापूर्वक सेव हो गई!';
+      this.reset();
+      await loadAdminNews();
+    }
+  );
+
+  // Publish a news article
+  window.publishNews = async function(id) {
+    if (!confirm('क्या इस खबर को Publish करना है?')) return;
+
+    const { error } = await db.from('articles').update({
+      status: 'published',
+      published_at: new Date().toISOString()
+    }).eq('id', id);
+
+    if (error) alert(error.message);
+    else {
+      alert('खबर Publish हो गई!');
+      await loadAdminNews();
+    }
+  };
+
+  // Delete a news article
+  window.deleteNews = async function(id) {
+    if (!confirm('क्या आप यह खबर Delete करना चाहते हैं?')) return;
+
+    const { error } = await db.from('articles')
+      .delete().eq('id', id);
+
+    if (error) alert(error.message);
+    else {
+      alert('खबर Delete हो गई!');
+      await loadAdminNews();
+    }
+  };
+
+  // Admin logout
+  document.getElementById('admin-logout')
+    .addEventListener('click', async function() {
+      await db.auth.signOut();
+      location.reload();
+    });
+
+  await loadAdminNews();
 </script></footer>
 </body>
 </html>
