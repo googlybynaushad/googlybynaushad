@@ -102,7 +102,7 @@ async function loginUser() {
   }
 
   msg.textContent = 'लॉगिन सफल! आपकी पहचान जांची जा रही है।';
-}// Verify Admin account
+// Verify Admin account
   const { data: profile, error: profileError } = await db
     .from('profiles')
     .select('role')
